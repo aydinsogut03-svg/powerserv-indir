@@ -1,0 +1,30 @@
+# "yukle" dalına parça dosyalar itildiğinde onları birleştirip sürüm (release) dosyası olarak yayınlar.
+# Dalda SURUM dosyası (ör. 2.25.8) ve *.part-* parçaları bulunur. Yayından sonra dal silinir.
+name: Yayinla
+on:
+  push:
+    branches: [yukle]
+permissions:
+  contents: write
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parçaları birleştir ve yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          SURUM=$(cat SURUM | tr -d '[:space:]')
+          mkdir cikti
+          for ad in $(ls *.part-* | sed 's/\.part-.*//' | sort -u); do
+            cat $(ls "$ad".part-* | sort) > "cikti/$ad"
+          done
+          for f in *.apk *.exe; do [ -f "$f" ] && cp "$f" cikti/ || true; done
+          if [ -f SHA256SUMS ]; then (cd cikti && sha256sum -c ../SHA256SUMS); fi
+          ls -l cikti
+          gh release view "v$SURUM" >/dev/null 2>&1 || gh release create "v$SURUM" --title "PowerServ+ $SURUM" --notes "PowerServ+ $SURUM kurulum dosyaları." --target main
+          gh release upload "v$SURUM" cikti/* --clobber
+          gh release edit "v$SURUM" --latest
+          git push origin --delete yukle
